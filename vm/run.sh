@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Boot the PROVE VM in the background.
-# Usage: vm/run.sh [--gui]     (--gui adds a virtio-gpu and a VNC display on :5 for the desktop milestones)
+# Usage: vm/run.sh [--gui]     (--gui adds a virtio-gpu and a VNC display on :5 for the desktop milestones,
+#                              plus a clipboard channel the VNC client shares through spice-vdagent)
 #
 # Input devices exposed as "physical" hardware (SPEC section 4; arm64 virt has no PS/2, hence the
 # second keyboard): usb-kbd, usb-tablet, virtio-keyboard-pci, and a second usb-kbd on
@@ -23,7 +24,11 @@ esac
 
 display=(-display none)
 if [[ "${1:-}" == "--gui" ]]; then
-    display=(-device virtio-gpu-pci -vnc 127.0.0.1:5)
+    # mouse=off: the pointer stays the usb-tablet; agent mouse mode would make spice-vdagentd
+    # create a uinput device.
+    display=(-device virtio-gpu-pci -vnc 127.0.0.1:5
+             -chardev qemu-vdagent,id=vdagent,name=vdagent,clipboard=on,mouse=off
+             -device virtio-serial-pci -device virtserialport,chardev=vdagent,name=com.redhat.spice.0)
 fi
 
 qemu-system-aarch64 \
