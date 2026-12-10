@@ -47,7 +47,7 @@ SSH key.
 
 ```sh
 vm/build.sh                 # fetch the cloud image, create the disk and cloud-init seed
-vm/run.sh                   # boot headless (add --gui for a VNC display on 127.0.0.1:5)
+vm/run.sh                   # boot headless (add --gui for the desktop in a QEMU window, also on VNC 127.0.0.1:5)
 vm/wait.sh                  # wait for SSH and cloud-init
 vm/sync.sh                  # copy the tree into ~/prove in the VM
 vm/ssh.sh prove/scripts/setup-vm.sh   # once: rustup, pinned stable + nightly, bpf-linker
@@ -62,7 +62,9 @@ precondition for the attacks.
 
 For a GNOME desktop session (used to check that the consent grab hides the challenge key from the
 compositor, `docs/VERIFY.md` item 12), run `vm/desktop.sh` once on a running VM, then reboot it
-with `vm/stop.sh && vm/run.sh --gui`. The test suites do not need it.
+with `vm/stop.sh && vm/run.sh --gui`. The test suites do not need it. The desktop runs at 1920x1200,
+scaled to the QEMU window, and shares the clipboard with the host. On a Mac with the Italian - Pro
+layout, run `vm/mac-keyboard.sh` once so the keys match.
 
 The agent demo runs on that desktop: in a terminal inside the VM, `~/prove/agent-demo/run.sh setup`
 once, then `~/prove/agent-demo/run.sh all`. See [agent-demo/README.md](agent-demo/README.md).

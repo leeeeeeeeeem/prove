@@ -26,9 +26,10 @@ conventional dialog, so any injected key approves it.
 
 ## Running it
 
-The VM needs the desktop (`vm/desktop.sh` once, then boot with `vm/run.sh --gui`). Open its
-screen with a VNC client at `127.0.0.1:5` (macOS: `vnc://127.0.0.1:5905` in Screen Sharing),
-open a terminal there, and once:
+The VM needs the desktop (`vm/desktop.sh` once, then boot with `vm/run.sh --gui`). Its screen
+opens in a QEMU window on the host (1920x1200, scaled to the window; View > Enter Fullscreen) and
+is also served over VNC at `127.0.0.1:5` for clients that send raw key codes, such as TigerVNC.
+Open a terminal there, and once:
 
 ```sh
 ~/prove/agent-demo/run.sh setup      # build with the GUI, install, dark terminal, no screen lock
@@ -54,8 +55,8 @@ GNOME's Wayland socket, after which new windows cannot open until you log out an
 (`run.sh` detects this and says so).
 
 To show that a person can still approve: start a prompt in the VM terminal and press the key
-yourself (QEMU delivers VNC keys through an emulated hardware keyboard; on a Mac, F-keys may need
-`fn`):
+yourself (QEMU delivers keys typed into its window or over VNC through an emulated hardware
+keyboard; on a Mac, F-keys may need `fn`):
 
 ```sh
 prove-requester-demo --gui "Install package htop"
