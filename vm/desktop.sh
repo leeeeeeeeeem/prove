@@ -8,7 +8,7 @@ ssh "${SSH_OPTS[@]}" "$VM_USER@127.0.0.1" sudo bash -s <<EOF
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q --no-install-recommends gnome-core gdm3 xserver-xorg xserver-xorg-video-fbdev gnome-session-xsession xdotool wtype
+apt-get install -y -q --no-install-recommends gnome-core gdm3 xserver-xorg xserver-xorg-video-fbdev gnome-session-xsession xdotool wtype libgtk-4-dev
 mkdir -p /etc/gdm3
 cat > /etc/gdm3/daemon.conf <<CONF
 [daemon]

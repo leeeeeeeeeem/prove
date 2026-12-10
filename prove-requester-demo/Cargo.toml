@@ -4,8 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# `--gui`: the prompt as a GTK 4 window. Needs libgtk-4-dev to build.
+gui = ["dep:gtk4"]
+
 [dependencies]
 prove-common = { path = "../prove-common", features = ["user"] }
 anyhow = { workspace = true }
 getrandom = { workspace = true }
 serde_json = { workspace = true }
+gtk4 = { version = "0.11", features = ["v4_12"], optional = true }

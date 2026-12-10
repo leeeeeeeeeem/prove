@@ -31,7 +31,8 @@ is in [SPEC.md](SPEC.md).
 | `provd/` | Root daemon. Loads and pins the programs, holds the allow-lists, writes the audit log, serves the consent socket |
 | `prove-consent/` | Helper that grabs the keyboards during a prompt and waits for the challenge key |
 | `provectl/` | CLI: `status`, `devices`, `mode audit\|enforce`, `reload`, `unload`, `log` |
-| `prove-requester-demo/` | Small terminal program that asks for consent and prints the verdict |
+| `prove-requester-demo/` | Small program that asks for consent and prints the verdict; `--gui` shows the prompt as a GTK window (build feature `gui`) |
+| `agent-demo/` | Scripted prompt-injected agent that tries to approve its own prompt, for the presentation |
 | `config/` | Allow-list examples, systemd unit, udev rule, sysusers file |
 | `vm/` | Scripts to build, boot and control the test VM |
 | `tests/` | Attack suite, classification test, benchmarks |
@@ -61,6 +62,9 @@ For a GNOME desktop session (used to check that the consent grab hides the chall
 compositor, `docs/VERIFY.md` item 12), run `vm/desktop.sh` once on a running VM, then reboot it
 with `vm/stop.sh && vm/run.sh --gui`. The test suites do not need it.
 
+The agent demo needs the desktop: `agent-demo/run.sh setup`, then `agent-demo/run.sh all`. See
+[agent-demo/README.md](agent-demo/README.md).
+
 ## Tests
 
 Run from the host while the VM is up:
@@ -87,6 +91,7 @@ from the raw JSON; it needs only Python, no VM. The recorded results are discuss
 | M4 attack suite, classification, benchmarks | done |
 | S1 uhid enforcement | done |
 | S2 evdev-write injection counter | done |
+| Agent demo and GUI prompt (presentation) | done |
 
 ## Docs
 

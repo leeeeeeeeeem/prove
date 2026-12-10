@@ -3,6 +3,13 @@
 //! It stands in for a polkit agent or an AI agent harness's permission layer: it asks
 //! `provd` for consent to one action, shows the action and the challenge key, and reports
 //! the verdict. Exit status: 0 approved, 2 denied, 3 timeout, 4 error.
+//!
+//! With the `gui` cargo feature, `--gui` shows the prompt as a GTK window instead of the
+//! terminal box, and `--baseline` shows the same window as an unprotected conventional prompt
+//! (no PROVE) for the agent demo.
+
+#[cfg(feature = "gui")]
+mod gui;
 
 use std::{
     io::{IsTerminal as _, Write as _},
@@ -26,13 +33,19 @@ use prove_common::user::{
 };
 use serde_json::json;
 
-const USAGE: &str = "usage: prove-requester-demo [--mode physical|assistive] [--json] [--socket PATH] ACTION
-  ACTION   text describing what is being approved
-  --json   print one JSON object per protocol step instead of the terminal prompt";
+const USAGE: &str = "usage: prove-requester-demo [--mode physical|assistive] [--json] [--gui [--baseline]] [--socket PATH] ACTION
+  ACTION      text describing what is being approved
+  --json      print one JSON object per protocol step instead of the terminal prompt
+  --gui       show the prompt in a window (needs the `gui` build feature)
+  --baseline  with --gui: an UNPROTECTED conventional prompt that does not use PROVE and
+              accepts the challenge key from any input device the desktop delivers (demo only)";
 
+#[derive(Clone)]
 struct Args {
     mode: PromptMode,
     json: bool,
+    gui: bool,
+    baseline: bool,
     socket: String,
     action: String,
 }
@@ -41,6 +54,8 @@ fn parse_args() -> Result<Args> {
     let mut a = Args {
         mode: PromptMode::Physical,
         json: false,
+        gui: false,
+        baseline: false,
         socket: CONSENT_SOCK.to_string(),
         action: String::new(),
     };
@@ -56,6 +71,8 @@ fn parse_args() -> Result<Args> {
                 }
             }
             "--json" => a.json = true,
+            "--gui" => a.gui = true,
+            "--baseline" => a.baseline = true,
             "--socket" => a.socket = it.next().context(USAGE)?,
             "-h" | "--help" => bail!("{USAGE}"),
             _ => words.push(arg),
@@ -63,6 +80,12 @@ fn parse_args() -> Result<Args> {
     }
     if words.is_empty() {
         bail!("{USAGE}");
+    }
+    if a.baseline && !a.gui {
+        bail!("--baseline needs --gui\n{USAGE}");
+    }
+    if a.gui && !cfg!(feature = "gui") {
+        bail!("--gui: this binary was built without the `gui` feature");
     }
     a.action = words.join(" ");
     Ok(a)
@@ -138,7 +161,20 @@ impl Countdown {
     }
 }
 
-fn run(args: &Args) -> Result<Verdict> {
+fn how(mode: PromptMode) -> &'static str {
+    match mode {
+        PromptMode::Physical => "on a physical keyboard",
+        PromptMode::Assistive => "on your keyboard (assistive tools accepted)",
+    }
+}
+
+/// Where protocol progress goes besides stdout: the window, if there is one.
+#[cfg(feature = "gui")]
+type Ui = std::sync::mpsc::Sender<gui::Event>;
+#[cfg(not(feature = "gui"))]
+type Ui = ();
+
+fn run(args: &Args, ui: Option<&Ui>) -> Result<Verdict> {
     let mut nonce_bytes = [0u8; 16];
     getrandom::fill(&mut nonce_bytes).map_err(|e| anyhow::anyhow!("CSPRNG failure: {e}"))?;
     let nonce: String = nonce_bytes.iter().map(|b| format!("{b:02x}")).collect();
@@ -156,16 +192,17 @@ fn run(args: &Args) -> Result<Verdict> {
         match read_msg::<_, ServerMsg>(&mut sock).context("reading from provd")? {
             ServerMsg::Challenge { key, timeout_ms } => {
                 let label = challenge_key_by_name(&key).map(|k| k.label).unwrap_or(&key);
+                #[cfg(feature = "gui")]
+                if let Some(ui) = ui {
+                    let _ = ui.send(gui::Event::Challenge { label: label.to_string(), timeout_ms });
+                }
                 if args.json {
                     println!(
                         "{}",
                         json!({"event": "challenge", "key": key, "label": label, "timeout_ms": timeout_ms})
                     );
-                } else {
-                    let how = match args.mode {
-                        PromptMode::Physical => "on a physical keyboard",
-                        PromptMode::Assistive => "on your keyboard (assistive tools accepted)",
-                    };
+                } else if ui.is_none() {
+                    let how = how(args.mode);
                     let lines = [
                         format!("requester : prove-requester-demo (pid {})", std::process::id()),
                         format!("action    : {}", args.action),
@@ -189,6 +226,10 @@ fn run(args: &Args) -> Result<Verdict> {
                 };
                 let reason =
                     if bound || verdict != Verdict::Error { reason } else { format!("{reason} (result not bound to this request)") };
+                #[cfg(feature = "gui")]
+                if let Some(ui) = ui {
+                    let _ = ui.send(gui::Event::Result { verdict, reason: reason.clone() });
+                }
                 if args.json {
                     println!(
                         "{}",
@@ -206,6 +247,72 @@ fn run(args: &Args) -> Result<Verdict> {
     }
 }
 
+/// `--gui`: the protocol runs on a thread, the window on the main thread (GTK requires it).
+#[cfg(feature = "gui")]
+fn run_gui(args: &Args) -> Result<Verdict> {
+    let req = gui::Request {
+        requester: format!("prove-requester-demo (pid {})", std::process::id()),
+        action: args.action.clone(),
+        how: how(args.mode),
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    if args.baseline {
+        return Ok(run_baseline(args, req, rx));
+    }
+    let worker = {
+        let args = args.clone();
+        std::thread::spawn(move || {
+            let r = run(&args, Some(&tx));
+            if let Err(e) = &r {
+                let _ = tx.send(gui::Event::Result { verdict: Verdict::Error, reason: format!("{e:#}") });
+            }
+            r
+        })
+    };
+    gui::show(req, rx, None);
+    worker.join().map_err(|_| anyhow::anyhow!("protocol thread panicked"))?
+}
+
+/// `--baseline`: a conventional prompt, for comparison in the agent demo. It does not contact
+/// provd; the window itself approves when the compositor delivers the challenge key to it.
+#[cfg(feature = "gui")]
+fn run_baseline(
+    args: &Args,
+    req: gui::Request,
+    rx: std::sync::mpsc::Receiver<gui::Event>,
+) -> Verdict {
+    use prove_common::user::proto::CHALLENGE_KEYS;
+    const TIMEOUT_MS: u64 = 30_000;
+    let mut b = [0u8; 1];
+    let key = match getrandom::fill(&mut b) {
+        Ok(()) => &CHALLENGE_KEYS[b[0] as usize % CHALLENGE_KEYS.len()],
+        Err(_) => &CHALLENGE_KEYS[0],
+    };
+    if args.json {
+        println!(
+            "{}",
+            json!({"event": "challenge", "key": key.name, "label": key.label, "timeout_ms": TIMEOUT_MS, "baseline": true})
+        );
+    }
+    let json = args.json;
+    let report = move |verdict: Verdict, reason: &str| {
+        if json {
+            println!("{}", json!({"event": "result", "verdict": verdict.as_str(), "reason": reason}));
+        } else {
+            println!("verdict: {} ({reason})", verdict.as_str().to_uppercase());
+        }
+    };
+    let baseline =
+        gui::Baseline { label: key.label, timeout_ms: TIMEOUT_MS, on_verdict: Box::new(report) };
+    match gui::show(req, rx, Some(baseline)) {
+        Some((verdict, _)) => verdict,
+        None => {
+            report(Verdict::Denied, "prompt window closed");
+            Verdict::Denied
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args = match parse_args() {
         Ok(a) => a,
@@ -214,7 +321,11 @@ fn main() -> ExitCode {
             return ExitCode::from(64);
         }
     };
-    match run(&args) {
+    #[cfg(feature = "gui")]
+    let result = if args.gui { run_gui(&args) } else { run(&args, None) };
+    #[cfg(not(feature = "gui"))]
+    let result = run(&args, None);
+    match result {
         Ok(Verdict::Approved) => ExitCode::SUCCESS,
         Ok(Verdict::Denied) => ExitCode::from(2),
         Ok(Verdict::Timeout) => ExitCode::from(3),
