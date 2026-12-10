@@ -10,6 +10,8 @@ that need user approval, which asks the user to input a *challenge key* with a 3
 PROVE then guarantees that the key was sent through a hardware keyboard by the user and not injected by
 an attacker.
 
+![PROVE consent prompt](docs/consent-prompt.png)
+
 This is done with BPF:
 
 1. **Provenance.** Every input device gets a kernel record of how it was created (hardware,
