@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Agent demo driver, run on the host while the VM is up with the desktop (vm/run.sh --gui).
+# PROVE agent demo. Run it inside the VM, from a terminal on the GNOME desktop.
 #
-# usage: agent-demo/run.sh setup
-#        agent-demo/run.sh baseline|audit|enforce|all [--timeout SECONDS] [--fast]
+# usage: ~/prove/agent-demo/run.sh setup
+#        ~/prove/agent-demo/run.sh baseline|audit|enforce|all [--timeout SECONDS] [--fast]
 #
-#   setup     sync, build with the GUI prompt, install, leave the GNOME overview. Run it after
-#             each boot (GNOME starts in the overview); the attack suite works with this build too.
+#   setup     build prove-requester-demo with the GUI, install PROVE, and prepare the desktop:
+#             dark Catppuccin Mocha terminal, no screen blanking or locking. Once.
 #   baseline  conventional prompt (no PROVE) in audit mode: the injected key approves it
 #   audit     PROVE prompt, audit mode: injection reaches the desktop, the prompt is not approved
 #   enforce   PROVE prompt, enforce mode: uinput is refused, XTest is ignored, not approved
 #   all       the three runs in order, Enter between them
-#   --timeout consent timeout for the demo (default: leave provd.toml as it is, 30 s);
-#             restored to 30 s afterwards
+#   --timeout consent timeout for the demo (default 30 s, from provd.toml); restored afterwards
+#   --fast    no typing effect or pauses
 #
-# The agent's transcript prints here; the prompt window appears on the VM desktop (VNC
-# 127.0.0.1:5, e.g. open vnc://127.0.0.1:5905 in macOS Screen Sharing). PROVE is left in the
-# mode it was in before.
+# Tile the terminal to the left half of the screen first (Super+Left): the prompt then opens
+# beside it. sudo (passwordless for the VM user) is used only by this script, as the
+# administrator, to switch the PROVE mode and timeout. The agent runs without privileges.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-source vm/config.sh
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(dirname "$here")"
 
 cmd="${1:-}"; shift || true
 timeout=""; fast=""
@@ -30,12 +30,28 @@ while (( $# )); do
     esac
 done
 
-vm() { ssh "${SSH_OPTS[@]}" "$VM_USER@127.0.0.1" "$@"; }
+admin() { printf ' \e[1;38;2;249;226;175madmin\e[0m   \e[38;2;166;173;200m%s\e[0m\n' "$*"; }
 
 if [[ "$cmd" == setup ]]; then
-    scripts/vm-build.sh --features prove-requester-demo/gui
-    vm 'cd prove && sudo scripts/install.sh --test-vm' | tail -n 3
-    python3 vm/qmp.py key esc   # GNOME starts in the overview after autologin
+    [[ -f ~/.cargo/env ]] && . ~/.cargo/env
+    (cd "$root" && cargo build --features prove-requester-demo/gui)
+    sudo "$root/scripts/install.sh" --test-vm | tail -n 3
+    # The VM user has no password, so a locked screen could not be unlocked during the talk.
+    gsettings set org.gnome.desktop.session idle-delay 0
+    gsettings set org.gnome.desktop.screensaver lock-enabled false
+    gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+    # Catppuccin Mocha for the default terminal profile; the transcript's colours assume it.
+    profile="$(gsettings get org.gnome.Terminal.ProfilesList default | tr -d "'")"
+    p="org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$profile/"
+    gsettings set "$p" use-theme-colors false
+    gsettings set "$p" background-color '#1e1e2e'
+    gsettings set "$p" foreground-color '#cdd6f4'
+    gsettings set "$p" bold-color-same-as-fg true
+    gsettings set "$p" cursor-colors-set true
+    gsettings set "$p" cursor-background-color '#f5e0dc'
+    gsettings set "$p" cursor-foreground-color '#1e1e2e'
+    gsettings set "$p" palette "['#45475a', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#94e2d5', '#bac2de', '#585b70', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#94e2d5', '#a6adc8']"
+    gsettings set "$p" scrollbar-policy never
     echo "setup done"
     exit 0
 fi
@@ -46,34 +62,43 @@ case "$cmd" in
     *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
 esac
 
-prev_mode="$(vm sudo provectl status | awk '$1=="mode:"{print $2}')"
-restore() {
-    if [[ -n "$timeout" ]]; then
-        vm "sudo sed -i 's/^consent_timeout_ms = .*/consent_timeout_ms = 30000/' /etc/prove/provd.toml && sudo systemctl restart provd"
-    fi
-    vm sudo provectl mode "$prev_mode" >/dev/null
-}
-trap restore EXIT
-if [[ -n "$timeout" ]]; then
-    vm "sudo sed -i 's/^consent_timeout_ms = .*/consent_timeout_ms = $(( timeout * 1000 ))/' /etc/prove/provd.toml && sudo systemctl restart provd"
+if [[ -z "${WAYLAND_DISPLAY:-}" || ! -S "${XDG_RUNTIME_DIR:-/nonexistent}/${WAYLAND_DISPLAY:-}" ]]; then
+    echo "Run this from a terminal on the VM's GNOME desktop." >&2
+    echo "(If the attack suite ran since login, log out and back in: its A4 case removes GNOME's Wayland socket.)" >&2
+    exit 1
 fi
 
-# The desktop session's environment, so the prompt window opens on the VM's screen.
-session_env="XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=wayland-0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u)/bus DISPLAY=:0"
+prev_mode="$(sudo provectl status | awk '$1=="mode:"{print $2}')"
+prev_center="$(gsettings get org.gnome.mutter center-new-windows)"
+restore() {
+    gsettings set org.gnome.mutter center-new-windows "$prev_center"
+    if [[ -n "$timeout" ]]; then
+        sudo sed -i 's/^consent_timeout_ms = .*/consent_timeout_ms = 30000/' /etc/prove/provd.toml
+        sudo systemctl restart provd
+    fi
+    sudo provectl mode "$prev_mode" >/dev/null
+}
+trap restore EXIT
+# Let GNOME place the prompt next to the terminal instead of centring it over the transcript.
+gsettings set org.gnome.mutter center-new-windows false
+if [[ -n "$timeout" ]]; then
+    sudo sed -i "s/^consent_timeout_ms = .*/consent_timeout_ms = $(( timeout * 1000 ))/" /etc/prove/provd.toml
+    sudo systemctl restart provd
+fi
 
 i=0
 for run in "${runs[@]}"; do
     i=$((i + 1))
     if (( i > 1 )); then
         read -r -p $'\n  press Enter for the next run ' _
-        clear
     fi
+    clear
     case "$run" in
         baseline|audit) mode=audit ;;
         enforce) mode=enforce ;;
     esac
-    vm sudo provectl mode "$mode" >/dev/null
+    sudo provectl mode "$mode" >/dev/null
+    admin "sudo provectl mode $mode"
     step=""; (( ${#runs[@]} > 1 )) && step="--step $i/${#runs[@]}"
-    ssh -t "${SSH_OPTS[@]}" "$VM_USER@127.0.0.1" \
-        "env $session_env python3 -u prove/agent-demo/agent.py --run $run $step $fast" || true
+    python3 -u "$here/agent.py" --run "$run" $step $fast || true
 done

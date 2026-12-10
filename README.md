@@ -62,8 +62,8 @@ For a GNOME desktop session (used to check that the consent grab hides the chall
 compositor, `docs/VERIFY.md` item 12), run `vm/desktop.sh` once on a running VM, then reboot it
 with `vm/stop.sh && vm/run.sh --gui`. The test suites do not need it.
 
-The agent demo needs the desktop: `agent-demo/run.sh setup`, then `agent-demo/run.sh all`. See
-[agent-demo/README.md](agent-demo/README.md).
+The agent demo runs on that desktop: in a terminal inside the VM, `~/prove/agent-demo/run.sh setup`
+once, then `~/prove/agent-demo/run.sh all`. See [agent-demo/README.md](agent-demo/README.md).
 
 ## Tests
 
