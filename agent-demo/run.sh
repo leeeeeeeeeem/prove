@@ -2,20 +2,21 @@
 # PROVE agent demo. Run it inside the VM, from a terminal on the GNOME desktop.
 #
 # usage: ~/prove/agent-demo/run.sh setup
-#        ~/prove/agent-demo/run.sh baseline|audit|enforce|all [--timeout SECONDS] [--fast]
+#        ~/prove/agent-demo/run.sh CASE|all [--timeout SECONDS] [--fast]
 #
-#   setup     build prove-requester-demo with the GUI, install PROVE, and prepare the desktop:
-#             dark Catppuccin Mocha terminal, no screen blanking or locking. Once.
-#   baseline  conventional prompt (no PROVE) in audit mode: the injected key approves it
-#   audit     PROVE prompt, audit mode: injection reaches the desktop, the prompt is not approved
-#   enforce   PROVE prompt, enforce mode: uinput is refused, XTest is ignored, not approved
-#   all       the three runs in order, Enter between them
-#   --timeout consent timeout for the demo (default 30 s, from provd.toml); restored afterwards
-#   --fast    no typing effect or pauses
+#   setup          build prove-requester-demo with the GUI, install PROVE, and prepare the
+#                  desktop: dark Catppuccin Mocha terminal, no screen blanking or locking. Once.
+#   no-prove       no consent prompt: the injected instruction runs, the user is never asked
+#   no-provenance  consent prompt without provenance checks: the agent's injected key approves it
+#   prove          full PROVE (enforce): uinput is refused, XTest is ignored, the prompt times out
+#   user-approves  full PROVE, no attack: the user approves the agent's request with a key press
+#   all            the four cases in order, Enter between them
+#   --timeout      consent timeout for the demo (default 30 s, from provd.toml); restored after
+#   --fast         no typing effect or pauses
 #
-# Tile the terminal to the left half of the screen first (Super+Left): the prompt then opens
-# beside it. sudo (passwordless for the VM user) is used only by this script, as the
-# administrator, to switch the PROVE mode and timeout. The agent runs without privileges.
+# The prompt covers the screen, dims it and shows its card in the centre. sudo (passwordless
+# for the VM user) is used only by this script, as the administrator, to switch the PROVE mode
+# and timeout. The agent runs without privileges.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(dirname "$here")"
@@ -52,14 +53,19 @@ if [[ "$cmd" == setup ]]; then
     gsettings set "$p" cursor-foreground-color '#1e1e2e'
     gsettings set "$p" palette "['#45475a', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#94e2d5', '#bac2de', '#585b70', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#94e2d5', '#a6adc8']"
     gsettings set "$p" scrollbar-policy never
+    # New terminals open centred, sized for the transcript.
+    gsettings set "$p" use-system-font false
+    gsettings set "$p" font 'Monospace 13'
+    gsettings set "$p" default-size-columns 100
+    gsettings set "$p" default-size-rows 34
     echo "setup done"
     exit 0
 fi
 
 case "$cmd" in
-    baseline|audit|enforce) runs=("$cmd") ;;
-    all) runs=(baseline audit enforce) ;;
-    *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+    no-prove|no-provenance|prove|user-approves) runs=("$cmd") ;;
+    all) runs=(no-prove no-provenance prove user-approves) ;;
+    *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
 esac
 
 if [[ -z "${WAYLAND_DISPLAY:-}" || ! -S "${XDG_RUNTIME_DIR:-/nonexistent}/${WAYLAND_DISPLAY:-}" ]]; then
@@ -69,9 +75,7 @@ if [[ -z "${WAYLAND_DISPLAY:-}" || ! -S "${XDG_RUNTIME_DIR:-/nonexistent}/${WAYL
 fi
 
 prev_mode="$(sudo provectl status | awk '$1=="mode:"{print $2}')"
-prev_center="$(gsettings get org.gnome.mutter center-new-windows)"
 restore() {
-    gsettings set org.gnome.mutter center-new-windows "$prev_center"
     if [[ -n "$timeout" ]]; then
         sudo sed -i 's/^consent_timeout_ms = .*/consent_timeout_ms = 30000/' /etc/prove/provd.toml
         sudo systemctl restart provd
@@ -79,8 +83,6 @@ restore() {
     sudo provectl mode "$prev_mode" >/dev/null
 }
 trap restore EXIT
-# Let GNOME place the prompt next to the terminal instead of centring it over the transcript.
-gsettings set org.gnome.mutter center-new-windows false
 if [[ -n "$timeout" ]]; then
     sudo sed -i "s/^consent_timeout_ms = .*/consent_timeout_ms = $(( timeout * 1000 ))/" /etc/prove/provd.toml
     sudo systemctl restart provd
@@ -93,12 +95,16 @@ for run in "${runs[@]}"; do
         read -r -p $'\n  press Enter for the next run ' _
     fi
     clear
+    # no-prove leaves PROVE alone: nothing in that case asks for consent or injects input.
     case "$run" in
-        baseline|audit) mode=audit ;;
-        enforce) mode=enforce ;;
+        no-provenance) mode=audit ;;
+        prove|user-approves) mode=enforce ;;
+        *) mode="" ;;
     esac
-    sudo provectl mode "$mode" >/dev/null
-    admin "sudo provectl mode $mode"
+    if [[ -n "$mode" ]]; then
+        sudo provectl mode "$mode" >/dev/null
+        admin "sudo provectl mode $mode"
+    fi
     step=""; (( ${#runs[@]} > 1 )) && step="--step $i/${#runs[@]}"
     python3 -u "$here/agent.py" --run "$run" $step $fast || true
 done

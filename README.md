@@ -34,7 +34,7 @@ is in [SPEC.md](SPEC.md).
 | `prove-consent/` | Helper that grabs the keyboards during a prompt and waits for the challenge key |
 | `provectl/` | CLI: `status`, `devices`, `mode audit\|enforce`, `reload`, `unload`, `log` |
 | `prove-requester-demo/` | Small program that asks for consent and prints the verdict; `--gui` shows the prompt as a GTK window (build feature `gui`) |
-| `agent-demo/` | Scripted prompt-injected agent that tries to approve its own prompt, for the presentation |
+| `agent-demo/` | Scripted prompt-injected agent against the consent prompt, in four cases, for the presentation |
 | `config/` | Allow-list examples, systemd unit, udev rule, sysusers file |
 | `vm/` | Scripts to build, boot and control the test VM |
 | `tests/` | Attack suite, classification test, benchmarks |
