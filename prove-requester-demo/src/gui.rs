@@ -162,7 +162,9 @@ impl State {
         if secs <= 5 {
             self.w.progress.add_css_class("urgent");
         }
-        self.w.expiry.set_label(&format!("Esc to decline · other keys are ignored · expires in {secs} s"));
+        self.w.expiry.set_markup(&format!(
+            "<span foreground=\"#f38ba8\">Esc to decline</span> · other keys are ignored · expires in {secs} s"
+        ));
         left.is_zero()
     }
 

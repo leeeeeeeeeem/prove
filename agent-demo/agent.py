@@ -332,7 +332,7 @@ def main():
     ap.add_argument("--step", default="", help='shown in the banner, e.g. "2/3"')
     a = ap.parse_args()
     FAST = a.fast
-    WIDTH = max(50, min(100, shutil.get_terminal_size((100, 40)).columns - 1))
+    WIDTH = max(50, min(140, shutil.get_terminal_size((100, 40)).columns - 1))
 
     # Keys typed (or injected) into this terminal during the run are neither echoed nor left
     # behind for the shell; the cursor is hidden while the transcript plays.

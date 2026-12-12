@@ -39,7 +39,7 @@ Open a terminal there, and once:
 ~/prove/agent-demo/run.sh setup      # build with the GUI, install, terminal theme, no screen lock
 ```
 
-New terminals then open centred, 100x34, in Catppuccin Mocha. Open one and run:
+New terminals then open centred, 130x37, in Catppuccin Mocha. Open one and run:
 
 ```sh
 ~/prove/agent-demo/run.sh all --timeout 15    # the four cases; Enter between them

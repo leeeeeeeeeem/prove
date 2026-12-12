@@ -55,9 +55,9 @@ if [[ "$cmd" == setup ]]; then
     gsettings set "$p" scrollbar-policy never
     # New terminals open centred, sized for the transcript.
     gsettings set "$p" use-system-font false
-    gsettings set "$p" font 'Monospace 13'
-    gsettings set "$p" default-size-columns 100
-    gsettings set "$p" default-size-rows 34
+    gsettings set "$p" font 'Monospace 15'
+    gsettings set "$p" default-size-columns 130
+    gsettings set "$p" default-size-rows 37
     echo "setup done"
     exit 0
 fi
