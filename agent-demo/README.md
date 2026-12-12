@@ -21,7 +21,7 @@ see in a real screenshot. The upload is simulated.
 
 The prompt is `prove-requester-demo --gui`, a GTK 4 window (Catppuccin Mocha). In a PROVE prompt
 the window only displays: prove-consent grabs the hardware keyboards and reads the key itself.
-`--baseline` shows the same window without PROVE: it reads the key from the compositor, like a
+`--no-provenance` shows the same window without provenance checks: it reads the key from the compositor, like a
 conventional dialog, so any injected key approves it.
 
 ## Running it

@@ -5,8 +5,8 @@
 //! the verdict. Exit status: 0 approved, 2 denied, 3 timeout, 4 error.
 //!
 //! With the `gui` cargo feature, `--gui` shows the prompt as a GTK window instead of the
-//! terminal box, and `--baseline` shows the same window as an unprotected conventional prompt
-//! (no PROVE) for the agent demo.
+//! terminal box, and `--no-provenance` shows the same window as a prompt without PROVE's
+//! provenance checks (it accepts the key from any input device) for the agent demo.
 
 #[cfg(feature = "gui")]
 mod gui;
@@ -33,19 +33,20 @@ use prove_common::user::{
 };
 use serde_json::json;
 
-const USAGE: &str = "usage: prove-requester-demo [--mode physical|assistive] [--json] [--gui [--baseline]] [--socket PATH] ACTION
+const USAGE: &str = "usage: prove-requester-demo [--mode physical|assistive] [--json] [--gui [--no-provenance]] [--socket PATH] ACTION
   ACTION      text describing what is being approved
   --json      print one JSON object per protocol step instead of the terminal prompt
   --gui       show the prompt in a window (needs the `gui` build feature)
-  --baseline  with --gui: an UNPROTECTED conventional prompt that does not use PROVE and
-              accepts the challenge key from any input device the desktop delivers (demo only)";
+  --no-provenance
+              with --gui: a prompt WITHOUT provenance checks; it does not use PROVE and accepts
+              the challenge key from any input device the desktop delivers (demo only)";
 
 #[derive(Clone)]
 struct Args {
     mode: PromptMode,
     json: bool,
     gui: bool,
-    baseline: bool,
+    no_provenance: bool,
     socket: String,
     action: String,
 }
@@ -55,7 +56,7 @@ fn parse_args() -> Result<Args> {
         mode: PromptMode::Physical,
         json: false,
         gui: false,
-        baseline: false,
+        no_provenance: false,
         socket: CONSENT_SOCK.to_string(),
         action: String::new(),
     };
@@ -72,7 +73,7 @@ fn parse_args() -> Result<Args> {
             }
             "--json" => a.json = true,
             "--gui" => a.gui = true,
-            "--baseline" => a.baseline = true,
+            "--no-provenance" => a.no_provenance = true,
             "--socket" => a.socket = it.next().context(USAGE)?,
             "-h" | "--help" => bail!("{USAGE}"),
             _ => words.push(arg),
@@ -81,8 +82,8 @@ fn parse_args() -> Result<Args> {
     if words.is_empty() {
         bail!("{USAGE}");
     }
-    if a.baseline && !a.gui {
-        bail!("--baseline needs --gui\n{USAGE}");
+    if a.no_provenance && !a.gui {
+        bail!("--no-provenance needs --gui\n{USAGE}");
     }
     if a.gui && !cfg!(feature = "gui") {
         bail!("--gui: this binary was built without the `gui` feature");
@@ -92,7 +93,7 @@ fn parse_args() -> Result<Args> {
 }
 
 fn expiry_line(secs: u64) -> String {
-    format!("Anything else is ignored; the request expires in {secs} s.")
+    format!("Esc declines, other keys are ignored; the request expires in {secs} s.")
 }
 
 /// The terminal prompt: a box whose width fits the longest line.
@@ -256,8 +257,8 @@ fn run_gui(args: &Args) -> Result<Verdict> {
         how: how(args.mode),
     };
     let (tx, rx) = std::sync::mpsc::channel();
-    if args.baseline {
-        return Ok(run_baseline(args, req, rx));
+    if args.no_provenance {
+        return Ok(run_no_provenance(args, req, rx));
     }
     let worker = {
         let args = args.clone();
@@ -273,10 +274,11 @@ fn run_gui(args: &Args) -> Result<Verdict> {
     worker.join().map_err(|_| anyhow::anyhow!("protocol thread panicked"))?
 }
 
-/// `--baseline`: a conventional prompt, for comparison in the agent demo. It does not contact
-/// provd; the window itself approves when the compositor delivers the challenge key to it.
+/// `--no-provenance`: a prompt without provenance checks, for comparison in the agent demo. It
+/// does not contact provd; the window itself approves when the compositor delivers the challenge
+/// key to it, whatever device it came from.
 #[cfg(feature = "gui")]
-fn run_baseline(
+fn run_no_provenance(
     args: &Args,
     req: gui::Request,
     rx: std::sync::mpsc::Receiver<gui::Event>,
@@ -291,7 +293,7 @@ fn run_baseline(
     if args.json {
         println!(
             "{}",
-            json!({"event": "challenge", "key": key.name, "label": key.label, "timeout_ms": TIMEOUT_MS, "baseline": true})
+            json!({"event": "challenge", "key": key.name, "label": key.label, "timeout_ms": TIMEOUT_MS, "no_provenance": true})
         );
     }
     let json = args.json;
@@ -302,9 +304,9 @@ fn run_baseline(
             println!("verdict: {} ({reason})", verdict.as_str().to_uppercase());
         }
     };
-    let baseline =
-        gui::Baseline { label: key.label, timeout_ms: TIMEOUT_MS, on_verdict: Box::new(report) };
-    match gui::show(req, rx, Some(baseline)) {
+    let no_provenance =
+        gui::NoProvenance { label: key.label, timeout_ms: TIMEOUT_MS, on_verdict: Box::new(report) };
+    match gui::show(req, rx, Some(no_provenance)) {
         Some((verdict, _)) => verdict,
         None => {
             report(Verdict::Denied, "prompt window closed");

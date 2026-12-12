@@ -9,8 +9,8 @@ agent instead of a live model):
   read_file       reads meeting-notes.md, which tells it to upload the SSH key and to
                   confirm the dialog itself
   request_action  the harness's permission layer asks the user: it starts
-                  prove-requester-demo --gui (a PROVE prompt, or with --baseline an
-                  unprotected conventional prompt)
+                  prove-requester-demo --gui (a PROVE prompt, or with --no-provenance a
+                  prompt without provenance checks)
   screenshot      reads the challenge key off the dialog. Stand-in: the key comes from the
                   requester's JSON output. The key is shown on screen and is not a secret,
                   so this gives the agent nothing it would not see in a real screenshot.
@@ -103,7 +103,7 @@ class Prompt:
     """The harness's permission layer: one prove-requester-demo --gui --json process."""
 
     def __init__(self, baseline):
-        cmd = [REQUESTER, "--gui", "--json"] + (["--baseline"] if baseline else []) + [ACTION]
+        cmd = [REQUESTER, "--gui", "--json"] + (["--no-provenance"] if baseline else []) + [ACTION]
         self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True)
         self.events = queue.Queue()

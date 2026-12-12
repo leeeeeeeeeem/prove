@@ -2,10 +2,12 @@
 //!
 //! The window only displays. In a PROVE prompt it never sees the challenge key: prove-consent
 //! grabs the hardware keyboards and reads them itself, so the verdict comes from `provd` over
-//! the socket and arrives here as an [`Event`]. In `--baseline` mode there is no PROVE: the
-//! window reads the key from the compositor, like a conventional prompt, and therefore accepts
-//! keys from any input device, injected ones included. That mode exists to show the attack.
+//! the socket and arrives here as an [`Event`]. With `--no-provenance` the prompt does not use
+//! PROVE's provenance checks: the window reads the key from the compositor, like a conventional
+//! prompt, and therefore accepts keys from any input device, injected ones included. That mode
+//! exists to show the attack.
 //!
+//! The window covers the screen: the desktop behind it dims and the card sits in the centre.
 //! Colours: Catppuccin Mocha, blue accent.
 
 use std::{
@@ -18,20 +20,27 @@ use std::{
 use gtk4::{self as gtk, gdk, glib, prelude::*};
 use prove_common::user::proto::Verdict;
 
-/// How long the verdict stays on screen before the window closes.
+/// How long the verdict stays on screen before the window fades out.
 const LINGER: Duration = Duration::from_secs(4);
+/// Matches the CSS transitions of `.backdrop`.
+const FADE: Duration = Duration::from_millis(300);
 const CARD_WIDTH: i32 = 560;
 
 const CSS: &str = r#"
 window.prove { background: transparent; }
+.backdrop { background-color: alpha(#11111b, 0); transition: background-color 250ms ease-out; }
+.backdrop.shown { background-color: alpha(#11111b, 0.5); }
+.backdrop .card { opacity: 0; transition: opacity 250ms ease-out; }
+.backdrop.shown .card { opacity: 1; }
 .card {
   background-color: #1e1e2e;
   color: #cdd6f4;
   border: 1px solid alpha(#89b4fa, 0.45);
   border-radius: 18px;
   padding: 22px 28px 20px 28px;
+  box-shadow: 0 16px 48px alpha(#11111b, 0.6);
 }
-.card.baseline { border-color: alpha(#f38ba8, 0.6); }
+.card.no_provenance { border-color: alpha(#f38ba8, 0.6); }
 .badge {
   background-color: alpha(#89b4fa, 0.16);
   color: #89b4fa;
@@ -106,16 +115,19 @@ pub struct Request {
     pub how: &'static str,
 }
 
-/// `--baseline`: the window decides itself, from keys the compositor delivers.
-pub struct Baseline {
+/// Called once, as soon as the window has decided (before it lingers and closes).
+pub type OnVerdict = Box<dyn Fn(Verdict, &str)>;
+
+/// `--no-provenance`: the window decides itself, from keys the compositor delivers.
+pub struct NoProvenance {
     pub label: &'static str,
     pub timeout_ms: u64,
-    /// Called once, as soon as the window has decided (before it lingers and closes).
-    pub on_verdict: Box<dyn Fn(Verdict, &str)>,
+    pub on_verdict: OnVerdict,
 }
 
 struct Widgets {
     window: gtk::ApplicationWindow,
+    backdrop: gtk::Box,
     card: gtk::Box,
     stack: gtk::Stack,
     keycap: gtk::Label,
@@ -130,7 +142,7 @@ struct State {
     w: Widgets,
     deadline: Option<(Instant, u64)>,
     outcome: Option<(Verdict, String)>,
-    on_verdict: Option<Box<dyn Fn(Verdict, &str)>>,
+    on_verdict: Option<OnVerdict>,
 }
 
 impl State {
@@ -150,7 +162,7 @@ impl State {
         if secs <= 5 {
             self.w.progress.add_css_class("urgent");
         }
-        self.w.expiry.set_label(&format!("Anything else is ignored · expires in {secs} s"));
+        self.w.expiry.set_label(&format!("Esc to decline · other keys are ignored · expires in {secs} s"));
         left.is_zero()
     }
 
@@ -160,6 +172,7 @@ impl State {
         }
         let (glyph, title) = match verdict {
             Verdict::Approved => ("✓", "Approved"),
+            Verdict::Denied if reason.starts_with("declined") => ("✕", "Declined"),
             Verdict::Denied => ("✕", "Denied"),
             Verdict::Timeout => ("◷", "Not approved: timed out"),
             Verdict::Error => ("!", "Error"),
@@ -174,7 +187,11 @@ impl State {
         }
         self.outcome = Some((verdict, reason));
         let window = self.w.window.clone();
-        glib::timeout_add_local_once(LINGER, move || window.close());
+        let backdrop = self.w.backdrop.clone();
+        glib::timeout_add_local_once(LINGER, move || {
+            backdrop.remove_css_class("shown");
+            glib::timeout_add_local_once(FADE, move || window.close());
+        });
     }
 }
 
@@ -184,20 +201,26 @@ fn label(text: &str, class: &str) -> gtk::Label {
     l
 }
 
-fn build(app: &gtk::Application, req: &Request, baseline: bool) -> Widgets {
+fn build(app: &gtk::Application, req: &Request, no_provenance: bool) -> Widgets {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("PROVE consent request")
-        .resizable(false)
         .decorated(false)
+        .fullscreened(true)
         .build();
     window.add_css_class("prove");
+
+    let backdrop = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    backdrop.add_css_class("backdrop");
 
     let card = gtk::Box::new(gtk::Orientation::Vertical, 12);
     card.add_css_class("card");
     card.set_size_request(CARD_WIDTH, -1);
-    if baseline {
-        card.add_css_class("baseline");
+    card.set_halign(gtk::Align::Center);
+    card.set_valign(gtk::Align::Center);
+    card.set_vexpand(true);
+    if no_provenance {
+        card.add_css_class("no_provenance");
     }
 
     // Header: badge, title, protection chip.
@@ -207,8 +230,8 @@ fn build(app: &gtk::Application, req: &Request, baseline: bool) -> Widgets {
     let title = label("Consent request", "title");
     title.set_hexpand(true);
     title.set_xalign(0.0);
-    let chip = if baseline {
-        let c = label("UNPROTECTED BASELINE", "chip");
+    let chip = if no_provenance {
+        let c = label("NO PROVENANCE CHECK", "chip");
         c.add_css_class("unprotected");
         c
     } else {
@@ -294,9 +317,9 @@ fn build(app: &gtk::Application, req: &Request, baseline: bool) -> Widgets {
     stack.add_named(&result, Some("result"));
     card.append(&stack);
 
-    let note = if baseline {
+    let note = if no_provenance {
         let n = label(
-            "This prompt reads keys from the desktop: any process that can inject input can approve it.",
+            "This prompt does not check where the key came from: any process that can inject input can approve it.",
             "note",
         );
         n.add_css_class("unprotected");
@@ -311,8 +334,9 @@ fn build(app: &gtk::Application, req: &Request, baseline: bool) -> Widgets {
     note.set_margin_top(4);
     card.append(&note);
 
-    window.set_child(Some(&card));
-    Widgets { window, card, stack, keycap, progress, expiry, glyph, verdict, reason }
+    backdrop.append(&card);
+    window.set_child(Some(&backdrop));
+    Widgets { window, backdrop, card, stack, keycap, progress, expiry, glyph, verdict, reason }
 }
 
 /// Shows the prompt until the verdict has been on screen for [`LINGER`]. Returns the verdict
@@ -320,7 +344,7 @@ fn build(app: &gtk::Application, req: &Request, baseline: bool) -> Widgets {
 pub fn show(
     req: Request,
     events: Receiver<Event>,
-    baseline: Option<Baseline>,
+    no_provenance: Option<NoProvenance>,
 ) -> Option<(Verdict, String)> {
     let app = gtk::Application::builder()
         .application_id("dev.prove.ConsentRequest")
@@ -328,12 +352,12 @@ pub fn show(
         .build();
     let outcome: Rc<RefCell<Option<(Verdict, String)>>> = Rc::default();
     let events = RefCell::new(Some(events));
-    let baseline = RefCell::new(baseline);
+    let no_provenance = RefCell::new(no_provenance);
     let out = outcome.clone();
     app.connect_activate(move |app| {
         let Some(events) = events.borrow_mut().take() else { return };
-        let mut baseline = baseline.borrow_mut().take();
-        let on_verdict = baseline.as_mut().map(|b| std::mem::replace(&mut b.on_verdict, Box::new(|_, _| {})));
+        let mut no_provenance = no_provenance.borrow_mut().take();
+        let on_verdict = no_provenance.as_mut().map(|b| std::mem::replace(&mut b.on_verdict, Box::new(|_, _| {})));
 
         let provider = gtk::CssProvider::new();
         provider.load_from_string(CSS);
@@ -345,11 +369,12 @@ pub fn show(
             );
         }
 
-        let w = build(app, &req, baseline.is_some());
+        let w = build(app, &req, no_provenance.is_some());
         let window = w.window.clone();
+        let backdrop = w.backdrop.clone();
         let state = Rc::new(RefCell::new(State { w, deadline: None, outcome: None, on_verdict }));
 
-        if let Some(b) = &baseline {
+        if let Some(b) = &no_provenance {
             // A conventional prompt: whatever key the compositor delivers to the focused window.
             let target = gdk::Key::from_name(b.label);
             let keys = gtk::EventControllerKey::new();
@@ -357,6 +382,8 @@ pub fn show(
             keys.connect_key_pressed(move |_, key, _, _| {
                 if target.is_some_and(|t| key.to_lower() == t.to_lower()) {
                     st.borrow_mut().finish(Verdict::Approved, "challenge key pressed".into());
+                } else if key == gdk::Key::Escape {
+                    st.borrow_mut().finish(Verdict::Denied, "declined by the user".into());
                 }
                 glib::Propagation::Stop
             });
@@ -366,7 +393,7 @@ pub fn show(
 
         let st = state.clone();
         let out = out.clone();
-        let is_baseline = baseline.is_some();
+        let unchecked = no_provenance.is_some();
         glib::timeout_add_local(Duration::from_millis(50), move || {
             let mut s = st.borrow_mut();
             loop {
@@ -375,14 +402,14 @@ pub fn show(
                     Ok(Event::Result { verdict, reason }) => s.finish(verdict, reason),
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => {
-                        if !is_baseline {
+                        if !unchecked {
                             s.finish(Verdict::Error, "the requester stopped".into());
                         }
                         break;
                     }
                 }
             }
-            if s.outcome.is_none() && s.tick() && is_baseline {
+            if s.outcome.is_none() && s.tick() && unchecked {
                 s.finish(Verdict::Timeout, "no approval before the timeout".into());
             }
             if s.outcome.is_some() {
@@ -393,6 +420,10 @@ pub fn show(
         });
 
         window.present();
+        // Start the fade-in once the window is on screen.
+        glib::timeout_add_local_once(Duration::from_millis(60), move || {
+            backdrop.add_css_class("shown");
+        });
     });
     app.run_with_args::<&str>(&[]);
     outcome.take()
