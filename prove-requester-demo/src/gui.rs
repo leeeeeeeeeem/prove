@@ -24,7 +24,7 @@ use prove_common::user::proto::Verdict;
 const LINGER: Duration = Duration::from_secs(4);
 /// Matches the CSS transitions of `.backdrop`.
 const FADE: Duration = Duration::from_millis(300);
-const CARD_WIDTH: i32 = 560;
+const CARD_WIDTH: i32 = 812;
 
 const CSS: &str = r#"
 window.prove { background: transparent; }
@@ -36,69 +36,66 @@ window.prove { background: transparent; }
   background-color: #1e1e2e;
   color: #cdd6f4;
   border: 1px solid alpha(#89b4fa, 0.45);
-  border-radius: 18px;
-  padding: 22px 28px 20px 28px;
-  box-shadow: 0 16px 48px alpha(#11111b, 0.6);
+  border-radius: 26px;
+  padding: 32px 40px 29px 40px;
+  box-shadow: 0 23px 70px alpha(#11111b, 0.6);
 }
-.card.no_provenance { border-color: alpha(#f38ba8, 0.6); }
 .badge {
   background-color: alpha(#89b4fa, 0.16);
   color: #89b4fa;
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 3px 14px;
   font-weight: 800;
-  font-size: 11px;
-  letter-spacing: 2px;
+  font-size: 16px;
+  letter-spacing: 3px;
 }
-.title { font-size: 17px; font-weight: 700; color: #cdd6f4; }
+.title { font-size: 25px; font-weight: 700; color: #cdd6f4; }
 .chip {
   border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 11px;
+  padding: 4px 14px;
+  font-size: 16px;
   font-weight: 700;
   background-color: alpha(#a6e3a1, 0.14);
   color: #a6e3a1;
 }
-.chip.unprotected { background-color: alpha(#f38ba8, 0.16); color: #f38ba8; }
-.field-name { color: #7f849c; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
-.field { color: #cdd6f4; font-size: 14px; }
+.field-name { color: #7f849c; font-size: 16px; font-weight: 700; letter-spacing: 1px; }
+.field { color: #cdd6f4; font-size: 20px; }
 .field.action { color: #f9e2af; font-family: monospace; }
-.rule { background-color: #313244; min-height: 1px; margin: 4px 0; }
-.lead { color: #bac2de; font-size: 14px; }
+.rule { background-color: #313244; min-height: 1px; margin: 6px 0; }
+.lead { color: #bac2de; font-size: 20px; }
 .keycap {
   background-color: #89b4fa;
   color: #11111b;
   font-family: monospace;
-  font-size: 38px;
+  font-size: 55px;
   font-weight: 800;
-  border-radius: 14px;
-  padding: 10px 30px;
-  min-width: 70px;
-  box-shadow: inset 0 -5px 0 alpha(#11111b, 0.30), 0 0 24px alpha(#89b4fa, 0.35);
+  border-radius: 20px;
+  padding: 14px 44px;
+  min-width: 100px;
+  box-shadow: inset 0 -7px 0 alpha(#11111b, 0.30), 0 0 35px alpha(#89b4fa, 0.35);
 }
-.how { color: #a6adc8; font-size: 13px; }
-progressbar > trough { background-color: #313244; border: none; border-radius: 99px; min-height: 6px; }
-progressbar > trough > progress { background-color: #89b4fa; border: none; border-radius: 99px; min-height: 6px; margin: 0; }
+.how { color: #a6adc8; font-size: 19px; }
+progressbar > trough { background-color: #313244; border: none; border-radius: 99px; min-height: 9px; }
+progressbar > trough > progress { background-color: #89b4fa; border: none; border-radius: 99px; min-height: 9px; margin: 0; }
 progressbar.urgent > trough > progress { background-color: #fab387; }
-.expiry { color: #7f849c; font-size: 12px; }
-.note { color: #6c7086; font-size: 11px; }
-.note.unprotected { color: #f38ba8; }
+.expiry { color: #7f849c; font-size: 17px; }
+.note { color: #6c7086; font-size: 16px; }
 .glyph {
-  font-size: 34px;
+  font-size: 49px;
   font-weight: 800;
   border-radius: 999px;
-  min-width: 64px;
-  min-height: 64px;
+  min-width: 93px;
+  min-height: 93px;
 }
-.verdict { font-size: 22px; font-weight: 800; }
-.reason { color: #a6adc8; font-size: 13px; }
+.verdict { font-size: 32px; font-weight: 800; }
+.reason { color: #a6adc8; font-size: 19px; }
 .approved .glyph { background-color: alpha(#a6e3a1, 0.22); color: #a6e3a1; }
 .approved .verdict { color: #a6e3a1; }
 .denied .glyph, .error .glyph { background-color: alpha(#f38ba8, 0.22); color: #f38ba8; }
 .denied .verdict, .error .verdict { color: #f38ba8; }
 .timeout .glyph { background-color: alpha(#fab387, 0.22); color: #fab387; }
 .timeout .verdict { color: #fab387; }
-.waiting { color: #7f849c; font-size: 14px; }
+.waiting { color: #7f849c; font-size: 20px; }
 "#;
 
 /// Progress from the protocol thread to the window.
@@ -215,38 +212,32 @@ fn build(app: &gtk::Application, req: &Request, no_provenance: bool) -> Widgets 
     let backdrop = gtk::Box::new(gtk::Orientation::Vertical, 0);
     backdrop.add_css_class("backdrop");
 
-    let card = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 17);
     card.add_css_class("card");
     card.set_size_request(CARD_WIDTH, -1);
     card.set_halign(gtk::Align::Center);
     card.set_valign(gtk::Align::Center);
     card.set_vexpand(true);
-    if no_provenance {
-        card.add_css_class("no_provenance");
-    }
 
     // Header: badge, title, protection chip.
-    let header = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 14);
     let badge = label("PROVE", "badge");
     badge.set_valign(gtk::Align::Center);
     let title = label("Consent request", "title");
     title.set_hexpand(true);
     title.set_xalign(0.0);
-    let chip = if no_provenance {
-        let c = label("NO PROVENANCE CHECK", "chip");
-        c.add_css_class("unprotected");
-        c
-    } else {
-        label("hardware keys only", "chip")
-    };
-    chip.set_valign(gtk::Align::Center);
     header.append(&badge);
     header.append(&title);
-    header.append(&chip);
+    // Without provenance checks the prompt makes no claim about where the key comes from.
+    if !no_provenance {
+        let chip = label("hardware keys only", "chip");
+        chip.set_valign(gtk::Align::Center);
+        header.append(&chip);
+    }
     card.append(&header);
 
     // Request fields.
-    let grid = gtk::Grid::builder().row_spacing(6).column_spacing(16).margin_top(6).build();
+    let grid = gtk::Grid::builder().row_spacing(9).column_spacing(23).margin_top(9).build();
     for (row, (name, value, extra)) in
         [("REQUESTER", req.requester.as_str(), None), ("ACTION", req.action.as_str(), Some("action"))]
             .into_iter()
@@ -255,7 +246,7 @@ fn build(app: &gtk::Application, req: &Request, no_provenance: bool) -> Widgets 
         let n = label(name, "field-name");
         n.set_xalign(0.0);
         n.set_valign(gtk::Align::Start);
-        n.set_margin_top(2);
+        n.set_margin_top(3);
         let v = label(value, "field");
         if let Some(c) = extra {
             v.add_css_class(c);
@@ -282,29 +273,29 @@ fn build(app: &gtk::Application, req: &Request, no_provenance: bool) -> Widgets 
         .build();
 
     let waiting = label("Waiting for provd…", "waiting");
-    waiting.set_margin_top(30);
-    waiting.set_margin_bottom(30);
+    waiting.set_margin_top(43);
+    waiting.set_margin_bottom(43);
     stack.add_named(&waiting, Some("waiting"));
 
-    let challenge = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    challenge.set_margin_top(6);
+    let challenge = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    challenge.set_margin_top(9);
     challenge.append(&label("To approve, press", "lead"));
     let keycap = label("", "keycap");
     keycap.set_halign(gtk::Align::Center);
-    keycap.set_margin_top(4);
-    keycap.set_margin_bottom(4);
+    keycap.set_margin_top(6);
+    keycap.set_margin_bottom(6);
     challenge.append(&keycap);
     challenge.append(&label(req.how, "how"));
     let progress = gtk::ProgressBar::new();
-    progress.set_margin_top(10);
+    progress.set_margin_top(14);
     challenge.append(&progress);
     let expiry = label("", "expiry");
     challenge.append(&expiry);
     stack.add_named(&challenge, Some("challenge"));
 
-    let result = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    result.set_margin_top(10);
-    result.set_margin_bottom(10);
+    let result = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    result.set_margin_top(14);
+    result.set_margin_bottom(14);
     let glyph = label("", "glyph");
     glyph.set_halign(gtk::Align::Center);
     let verdict = label("", "verdict");
@@ -319,22 +310,18 @@ fn build(app: &gtk::Application, req: &Request, no_provenance: bool) -> Widgets 
     stack.add_named(&result, Some("result"));
     card.append(&stack);
 
-    let note = if no_provenance {
-        let n = label(
-            "This prompt does not check where the key came from: any process that can inject input can approve it.",
+    if !no_provenance {
+        let note = label(
+            "The key is read by prove-consent from hardware keyboards only. Injected input is ignored.",
             "note",
         );
-        n.add_css_class("unprotected");
-        n
-    } else {
-        label("The key is read by prove-consent from hardware keyboards only. Injected input is ignored.", "note")
-    };
-    note.set_wrap(true);
-    note.set_width_chars(50);
-    note.set_max_width_chars(90);
-    note.set_justify(gtk::Justification::Center);
-    note.set_margin_top(4);
-    card.append(&note);
+        note.set_wrap(true);
+        note.set_width_chars(50);
+        note.set_max_width_chars(90);
+        note.set_justify(gtk::Justification::Center);
+        note.set_margin_top(6);
+        card.append(&note);
+    }
 
     backdrop.append(&card);
     window.set_child(Some(&backdrop));
