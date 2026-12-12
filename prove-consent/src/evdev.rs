@@ -3,6 +3,8 @@
 use std::{fs::File, os::fd::AsRawFd};
 
 pub const EV_KEY: u16 = 0x01;
+/// Declines the prompt when pressed on an accepted device.
+pub const KEY_ESC: u16 = 1;
 const KEY_MAX: usize = 0x2ff;
 pub const KEY_BYTES: usize = KEY_MAX / 8 + 1;
 /// `sizeof(struct input_event)` on 64-bit kernels: timeval (16) + type + code + value.

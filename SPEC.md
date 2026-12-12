@@ -248,7 +248,7 @@ Algorithm:
    - Success: continue. The compositor does not see the key.
    - `EBUSY`: read `GRABS`. Unknown holder → abort with `denied`. Holder is an `ASSISTIVE` allow-listed tool and the request mode is `assistive` → instead open that tool's uinput device (record class `Uinput`, creator exe equal to the holder's exe). Any other holder → `denied`.
 3. Before reading, and again when the key arrives, re-validate each fd against its record (same key, same `registered_ns`; with S2, `inject_count` unchanged since step 1).
-4. Wait for a key-down of exactly the challenge key on an accepted device. Any other key is ignored. Timeout → `timeout`.
+4. Wait for a key-down of exactly the challenge key on an accepted device. Esc on an accepted device → `denied` (declined by the user). Any other key is ignored. Timeout → `timeout`.
 5. Release grabs, report to `provd`, exit.
 
 Devices hot-plugged during a prompt are ignored.

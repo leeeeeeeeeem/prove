@@ -170,7 +170,7 @@ fn run(provd: &mut Provd, params: &HelperParams) -> Result<Outcome> {
         }
     }
 
-    // Step 4: wait for a key-down of exactly the challenge key.
+    // Step 4: wait for a key-down of exactly the challenge key, or Esc to decline.
     let mut buf = [0u8; evdev::EVENT_SIZE * 64];
     loop {
         let now = Instant::now();
@@ -218,6 +218,11 @@ fn run(provd: &mut Provd, params: &HelperParams) -> Result<Outcome> {
                         } else {
                             Outcome::Denied(format!("record of input{} changed", dev.n))
                         });
+                    }
+                    // Esc on an accepted device is the user declining. Injected input never
+                    // gets here: only accepted devices are read.
+                    if ev.kind == evdev::EV_KEY && ev.code == evdev::KEY_ESC && ev.value == 1 {
+                        return Ok(Outcome::Denied("declined by the user".into()));
                     }
                     // Any other key is ignored.
                 }
